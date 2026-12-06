@@ -32,5 +32,6 @@
 - Every planned stage of work must be built in an isolated draft first, reviewed and explicitly accepted by John, and only then merged into the main project; never write staged work directly to main before that review.
 - Never commit `.env` or any file containing secrets; commit only `.env.example` with safe placeholder values, and keep `.env` plus environment-specific variants ignored by Git.
 - Auth gate reads the local session and never signs out on transient validation errors — prevents cross-tab logout cascades.
+- Keep Cloud public registration disabled; tech-stack derivatives of public listings remain shared read-only among provisioned accounts, rather than treating them as user-owned profiles.
 - The Strategie-Berater (`/advisor`) derives rankings and trade-off statements deterministically from stored aggregates in `src/lib/advisor-metrics.ts` (pure functions, no AI text) — keeps settlement advice reproducible and evidence-based.
 - Rent/settlement figures (`city_housing_benchmarks`, `user_settlement_settings`, `src/lib/settlement-metrics.ts`) come only from per-user entries with a required source and year; Warmmiete drives all budget/runway metrics, and missing utilities stay missing unless the user opts into their own cited national value (rows labelled as such) — keeps settlement advice evidence-based.

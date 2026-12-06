@@ -5,21 +5,26 @@ import { IT_BERUFSFELDER } from "./it-fields";
 
 export const startSyncRun = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => {
+  .handler(async ({ context }) => {
+    const { requireSyncAdministrator, ownActiveKeywords } = await import("./sync-access.server");
+    await requireSyncAdministrator(context);
+    const keywords = await ownActiveKeywords(context);
+    if (!keywords.length) throw new Error("Keine aktiven Suchbegriffe.");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { startRun } = await import("./sync.server");
-    const run = await startRun(supabaseAdmin, "manual");
-    const { data: kws } = await supabaseAdmin.from("search_keywords").select("term").eq("active", true).order("term");
-    return { runId: run.id as string, startedAt: run.started_at as string, keywords: (kws ?? []).map((k) => k.term) };
+    const run = await startRun(supabaseAdmin, "manual", { ownerId: context.userId, keywordsTotal: keywords.length });
+    return { runId: run.id as string, startedAt: run.started_at as string, keywords };
   });
 
 export const syncOneKeyword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ runId: z.string().uuid(), startedAt: z.string(), keyword: z.string().min(1).max(120) }).parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { requireOwnedSyncRun } = await import("./sync-access.server");
+    const ownedRun = await requireOwnedSyncRun(context, data.runId, "manual");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { syncKeyword, recordKeyword } = await import("./sync.server");
-    const c = await syncKeyword(supabaseAdmin, data.keyword, data.startedAt);
+    const c = await syncKeyword(supabaseAdmin, data.keyword, ownedRun.started_at);
     await recordKeyword(supabaseAdmin, data.runId, c);
     return { fetched: c.fetched, new: c.new, updated: c.updated, errors: c.errors };
   });
@@ -27,7 +32,9 @@ export const syncOneKeyword = createServerFn({ method: "POST" })
 export const finishSyncRun = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ runId: z.string().uuid() }).parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { requireOwnedSyncRun } = await import("./sync-access.server");
+    const ownedRun = await requireOwnedSyncRun(context, data.runId, "manual");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { finishRun } = await import("./sync.server");
     return finishRun(supabaseAdmin, data.runId);
@@ -39,18 +46,18 @@ export const finishSyncRun = createServerFn({ method: "POST" })
 export const startCityRun = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d) => z.object({ mode: z.enum(["all", "keywords"]) }).parse(d))
-  .handler(async ({ data }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  .handler(async ({ data, context }) => {
+    const { requireSyncAdministrator, ownActiveKeywords } = await import("./sync-access.server");
+    await requireSyncAdministrator(context);
     let keywords: (string | null)[];
-    if (data.mode === "all") {
-      keywords = [null];
-    } else {
-      const { data: kws } = await supabaseAdmin.from("search_keywords").select("term").eq("active", true).order("term");
-      keywords = (kws ?? []).map((k) => k.term as string);
+    if (data.mode === "all") keywords = [null];
+    else {
+      keywords = await ownActiveKeywords(context);
       if (!keywords.length) throw new Error("Keine aktiven Suchbegriffe.");
     }
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const steps = keywords.flatMap((keyword) => IT_BERUFSFELDER.map((field) => ({ keyword, field })));
-    const { data: run, error } = await supabaseAdmin.from("sync_runs").insert({ trigger: "city", keywords_total: steps.length }).select().single();
+    const { data: run, error } = await supabaseAdmin.from("sync_runs").insert({ trigger: "city", owner_id: context.userId, keywords_total: steps.length }).select().single();
     if (error) throw new Error(error.message);
     return { runId: run.id as string, steps, startedAt: new Date().toISOString() };
   });
@@ -65,7 +72,9 @@ export const cityRunStep = createServerFn({ method: "POST" })
     radiusKm: z.number().int().min(0).max(200),
     startedAt: z.string(),
   }).parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { requireOwnedSyncRun } = await import("./sync-access.server");
+    const ownedRun = await requireOwnedSyncRun(context, data.runId, "city");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { syncKeyword, recordKeyword } = await import("./sync.server");
     const loc: { wo: string; umkreis?: number } = data.radiusKm ? { wo: data.city, umkreis: data.radiusKm } : { wo: data.city };
@@ -73,7 +82,7 @@ export const cityRunStep = createServerFn({ method: "POST" })
       return { fetched: 0, new: 0, updated: 0, refs: [] as string[], newRefs: [] as string[], errors: ["Ungültiges Berufsfeld."] };
     }
     try {
-      const c = await syncKeyword(supabaseAdmin, data.keyword, data.startedAt, loc, [data.field]);
+      const c = await syncKeyword(supabaseAdmin, data.keyword, ownedRun.started_at, loc, [data.field]);
       await recordKeyword(supabaseAdmin, data.runId, c);
       return { fetched: c.fetched, new: c.new, updated: c.updated, refs: c.refs, newRefs: c.newRefs, errors: c.errors };
     } catch (e) {
@@ -89,9 +98,11 @@ export const finishCityRun = createServerFn({ method: "POST" })
     newCount: z.number().int().nonnegative(),
     updated: z.number().int().nonnegative(),
   }).parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { requireOwnedSyncRun } = await import("./sync-access.server");
+    const ownedRun = await requireOwnedSyncRun(context, data.runId, "city");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: run, error: readError } = await supabaseAdmin.from("sync_runs").select("keywords_done,keywords_total,errors").eq("id", data.runId).single();
+    const { data: run, error: readError } = await supabaseAdmin.from("sync_runs").select("keywords_done,keywords_total,errors").eq("id", data.runId).eq("owner_id", context.userId).eq("trigger", "city").single();
     if (readError || !run) throw new Error(readError?.message ?? "Abruf nicht gefunden");
     const complete = run.keywords_done >= run.keywords_total;
     const errors = Array.isArray(run.errors) ? run.errors : [];
@@ -102,7 +113,7 @@ export const finishCityRun = createServerFn({ method: "POST" })
       fetched: data.fetched,
       new_count: data.newCount,
       updated_count: data.updated,
-    }).eq("id", data.runId);
+    }).eq("id", data.runId).eq("owner_id", context.userId).eq("trigger", "city");
     if (error) throw new Error(error.message);
     return { status };
   });
@@ -113,9 +124,11 @@ export const abandonCityRun = createServerFn({ method: "POST" })
     runId: z.string().uuid(),
     reason: z.string().trim().min(1).max(500),
   }).parse(d))
-  .handler(async ({ data }) => {
+  .handler(async ({ data, context }) => {
+    const { requireOwnedSyncRun } = await import("./sync-access.server");
+    const ownedRun = await requireOwnedSyncRun(context, data.runId, "city");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: run, error: readError } = await supabaseAdmin.from("sync_runs").select("errors,status").eq("id", data.runId).single();
+    const { data: run, error: readError } = await supabaseAdmin.from("sync_runs").select("errors,status").eq("id", data.runId).eq("owner_id", context.userId).eq("trigger", "city").single();
     if (readError || !run) throw new Error(readError?.message ?? "Abruf nicht gefunden");
     if (run.status !== "running") return { status: run.status };
     const errors = Array.isArray(run.errors) ? run.errors : [];
@@ -123,7 +136,7 @@ export const abandonCityRun = createServerFn({ method: "POST" })
       status: "incomplete",
       finished_at: new Date().toISOString(),
       errors: [...errors, data.reason],
-    }).eq("id", data.runId);
+    }).eq("id", data.runId).eq("owner_id", context.userId).eq("trigger", "city");
     if (error) throw new Error(error.message);
     return { status: "incomplete" };
   });

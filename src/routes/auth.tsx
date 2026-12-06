@@ -46,6 +46,8 @@ function AuthPage() {
   const [now, setNow] = useState(() => Date.now());
   const [resendAt, setResendAt] = useState(0);
   const otpRef = useRef<HTMLInputElement>(null);
+  // Opaque password-step proof stays only in this page's memory, never browser storage.
+  const challengeRef = useRef<string | null>(null);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -69,11 +71,13 @@ function AuthPage() {
     setError(null);
     try {
       const res = await sendCode({ data: { email, password } });
+      challengeRef.current = res.challenge;
       setExpiresAt(new Date(res.expiresAt).getTime());
       setResendAt(Date.now() + 60_000);
       setCode("");
       setStep("code");
     } catch (err) {
+      challengeRef.current = null;
       setError((err as Error).message || "Anmeldung fehlgeschlagen.");
     } finally {
       setBusy(false);
@@ -85,6 +89,7 @@ function AuthPage() {
     setError(null);
     try {
       const res = await sendCode({ data: { email, password } });
+      challengeRef.current = res.challenge;
       setExpiresAt(new Date(res.expiresAt).getTime());
       setResendAt(Date.now() + 60_000);
       setCode("");
@@ -99,7 +104,10 @@ function AuthPage() {
     setBusy(true);
     setError(null);
     try {
-      const { tokenHash } = await checkCode({ data: { email, code: value } });
+      const challenge = challengeRef.current;
+      if (!challenge) throw new Error("Bitte beginne die Anmeldung erneut.");
+      const { tokenHash } = await checkCode({ data: { challenge, code: value } });
+      challengeRef.current = null;
       const { error: otpError } = await supabase.auth.verifyOtp({ type: "email", token_hash: tokenHash });
       if (otpError) throw otpError;
       setRememberMe(remember);
@@ -195,17 +203,18 @@ function AuthPage() {
               {busy ? "…" : "Anmelden"}
             </Button>
             <div className="flex items-center justify-between text-sm">
-              <button type="button" className="text-muted-foreground underline" onClick={() => { setStep("credentials"); setError(null); setCode(""); }}>
+              <Button variant="link" type="button" disabled={busy} className="text-muted-foreground" onClick={() => { challengeRef.current = null; setStep("credentials"); setError(null); setCode(""); }}>
                 Zurück
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="link"
                 type="button"
                 className="text-muted-foreground underline disabled:no-underline disabled:opacity-50"
                 disabled={busy || resendIn > 0}
                 onClick={() => void resend()}
               >
                 {resendIn > 0 ? `Code erneut senden (${resendIn}s)` : "Code erneut senden"}
-              </button>
+              </Button>
             </div>
           </div>
         )}

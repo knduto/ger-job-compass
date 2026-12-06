@@ -11,6 +11,9 @@
 
 # Architecture rules
 
+- Manual/city refreshes require a stored administrator role through the authenticated client before privileged imports; each mutation requires the caller's running, matching-type owned run, and keyword lists/counts use owner-scoped RLS reads. Daily cron remains separately authorized and unchanged because it is outside this selected fix.
+- Login verification requires an in-memory password-issued random challenge whose hash selects a specific code row; a service-only database function atomically enforces five attempts and one-time consumption, so email/code alone cannot change attempts or issue a session.
+
 - Job data comes only from the Arbeitsagentur API: search `pc/v6/jobs`, details `pc/v4/jobdetails/{base64(refnr)}` with `X-API-KEY: jobboerse-jobsuche` — v4 search and v6 details return 403.
 - Sync logic lives in `src/lib/sync.server.ts`, shared by manual, city, and daily runs; city runs call one keyword/IT-field pair per request and finalize exact deduplicated totals without rebuilding global snapshots — short requests prevent page-level timeouts while preserving accurate counts.
 - Each keyword is queried per IT berufsfeld from `src/lib/it-fields.ts` (exact API facet names); only postings with a German location are stored — keeps data IT-only and Germany-only.

@@ -11,6 +11,8 @@ Migrations live in `drizzle/migrations/`. Hand-written rollbacks live in `drizzl
 
 ## Migration log
 
+Draft security change: `0014_secure_refresh_ownership_and_login_challenges.sql` applied to the isolated draft on 2026-12-06. Adds protected `user_roles`/`has_role`, nullable `sync_runs.owner_id`, nullable `login_codes.challenge_hash`, and service-only atomic `consume_login_challenge`. Structural compatibility: **Yes**, additive tables/columns/functions/indexes. Operational compatibility: **Flagged for review** — only designated administrators may run manual/city refreshes; ownerless historical runs cannot be mutated and legacy pending login codes require a fresh password step. Ordinary job reading and sign-in remain available. No automatic administrator assignment; John must confirm the production account before assignment/acceptance. Daily cron is unchanged. Matching rollback: `drizzle/rollbacks/0014_secure_refresh_ownership_and_login_challenges.down.sql` (never automatic; revert code first and back up role/ownership data).
+
 | Date (UTC) | File | Purpose | Tables / columns affected | Backward-compatible | Rollback |
 |---|---|---|---|---|---|
 | 2026-09-27 | `0000_init_smart_de_reise.sql` | Initial schema, 28 seeded keywords | `search_keywords`, `jobs`, `job_details`, `sync_runs`, `applications` (+ `validate_application` trigger), views `city_stats`, `employer_stats` | N/A (baseline) | `0000_init_smart_de_reise.down.sql` (data loss) |
@@ -36,7 +38,7 @@ Browser reads/writes of keywords go through the per-user rules and are correctly
 - `src/lib/sync.functions.ts` — manual sync and city sync in keyword mode
 - `src/lib/sync.server.ts` — keyword count
 
-Impact today: none (single user). Tracked as **OPEN-001** in `roadmap.md`.
+Manual/city keyword reads and counts are fixed in this isolated security draft; daily cron's unscoped reads/count remain unchanged and outside the selected six findings. Tracked as **OPEN-001** in `roadmap.md` until separately authorized.
 
 ## Process for new migrations
 

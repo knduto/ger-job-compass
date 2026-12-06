@@ -1,5 +1,14 @@
 # Reporting upgrade
 
+# Selected six security fixes (this isolated draft only)
+
+- [x] Owner-scoped manual/city keywords and exact counts (366147595c3aeb0d, d61ea6749198c5cf)
+- [x] Administrator gate and run ownership on every manual/city mutation (99367a5fdb5240cb, 9cbeb41f7258f6d6, e3f6ce8b8da0c84e)
+- [x] Password-issued challenge and atomic code verification (e6c12b349b3a7680)
+- [x] Additive migration, rollback, documentation, regression tests and draft verification
+- [ ] John confirms intended production administrator before assignment/acceptance (no production role assigned)
+- [ ] Review and acceptance by John; daily cron OPEN-001 stays outside this scope
+
 - [x] Add evidence-based language processing and daily snapshots
 - [x] Build filterable reports with city, language, employer, lifecycle, and trend sections
 - [x] Add PDF and Excel downloads from the current report filters
@@ -52,7 +61,7 @@
 
 # Open items
 
-- [ ] OPEN-001 (from 0006): server sync paths read all users' keywords with no owner filter — daily sync (api/public/cron/daily-sync.ts), manual sync and city keyword mode (sync.functions.ts), keyword count (sync.server.ts). No impact with one user; fix needs confirmation before code change.
+- [ ] OPEN-001: daily cron still reads/counts all owners' keywords; intentionally unchanged outside these six findings. Manual/city reads/counts are fixed in this draft. Separate authorization required for cron.
 - [ ] Provide the complete raw `AGENTS.md` read from the corrected draft before acceptance.
 
 # Reports mass-analysis crash repair (in draft)

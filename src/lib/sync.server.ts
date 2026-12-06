@@ -117,9 +117,16 @@ export async function syncKeyword(admin: Admin, keyword: string | null, runStart
   return { ...c, refs, newRefs: rows.filter((row) => !existing.has(row.refnr)).map((row) => row.refnr) };
 }
 
-export async function startRun(admin: Admin, trigger: string) {
-  const { count } = await admin.from("search_keywords").select("id", { count: "exact", head: true }).eq("active", true);
-  const { data, error } = await admin.from("sync_runs").insert({ trigger, keywords_total: count ?? 0 }).select().single();
+export async function startRun(admin: Admin, trigger: string, scope?: { ownerId: string; keywordsTotal: number }) {
+  // Manual runs must use exactly the caller-scoped terms returned by the handler.
+  // Preserve the daily cron count/query behavior; OPEN-001 cron is out of scope.
+  if (trigger !== "daily" && !scope) throw new Error("Owner scope required");
+  let keywordsTotal = scope?.keywordsTotal ?? 0;
+  if (!scope) {
+    const { count } = await admin.from("search_keywords").select("id", { count: "exact", head: true }).eq("active", true);
+    keywordsTotal = count ?? 0;
+  }
+  const { data, error } = await admin.from("sync_runs").insert({ trigger, keywords_total: keywordsTotal, ...(scope ? { owner_id: scope.ownerId } : {}) }).select().single();
   if (error) throw new Error(error.message);
   return data;
 }

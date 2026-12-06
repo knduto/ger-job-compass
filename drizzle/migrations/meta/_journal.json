@@ -99,6 +99,13 @@
       "when": 1791516095427,
       "tag": "0013_housing_phase1_and_national_utilities",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796581265929,
+      "tag": "0014_secure_refresh_ownership_and_login_challenges",
+      "breakpoints": true
     }
   ]
 }

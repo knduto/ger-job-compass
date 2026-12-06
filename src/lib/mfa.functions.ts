@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 
 /**
  * Two-step login: step 1 verifies the password on the server and e-mails a
@@ -13,22 +13,8 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 const CODE_TTL_MS = 10 * 60 * 1000;
 const RESEND_COOLDOWN_MS = 45 * 1000;
 const MAX_CODES_PER_HOUR = 5;
-const MAX_ATTEMPTS = 5;
 
 const GENERIC_LOGIN_ERROR = "E-Mail-Adresse oder Passwort ist nicht korrekt.";
-const GENERIC_CODE_ERROR = "Der Code ist ungültig oder abgelaufen.";
-
-function hashCode(code: string, userId: string): string {
-  return createHash("sha256").update(`${code}:${userId}`).digest("hex");
-}
-
-function sameHash(a: string, b: string): boolean {
-  const left = Buffer.from(a, "utf8");
-  const right = Buffer.from(b, "utf8");
-  if (left.length !== right.length) return false;
-  return timingSafeEqual(left, right);
-}
-
 type UntypedClient = { from: (t: string) => any };
 function untypedTable(client: unknown): UntypedClient {
   return client as UntypedClient;
@@ -129,13 +115,14 @@ export const requestLoginCode = createServerFn({ method: "POST" })
     const codes = untypedTable(supabaseAdmin);
 
     const hourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { data: recent } = await codes
+    const { data: recent, error: recentError } = await codes
       .from("login_codes")
       .select("id, created_at")
       .eq("user_id", userId)
       .gte("created_at", hourAgo)
       .order("created_at", { ascending: false });
 
+    if (recentError) throw new Error(GENERIC_LOGIN_ERROR);
     const list = recent ?? [];
     if (list.length >= MAX_CODES_PER_HOUR) {
       await settle();
@@ -148,17 +135,21 @@ export const requestLoginCode = createServerFn({ method: "POST" })
     }
 
     const now = new Date().toISOString();
-    await codes
+    const { error: invalidateError } = await codes
       .from("login_codes")
       .update({ consumed_at: now })
       .eq("user_id", userId)
       .is("consumed_at", null);
 
+    if (invalidateError) throw new Error(GENERIC_LOGIN_ERROR);
+    const { createLoginChallenge, hashCode } = await import("./login-challenge.server");
+    const { challenge, challengeHash } = createLoginChallenge();
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     const expiresAt = new Date(Date.now() + CODE_TTL_MS);
     const { error: insertError } = await codes.from("login_codes").insert({
       user_id: userId,
       code_hash: hashCode(code, userId),
+      challenge_hash: challengeHash,
       expires_at: expiresAt.toISOString(),
     });
     if (insertError) {
@@ -168,62 +159,24 @@ export const requestLoginCode = createServerFn({ method: "POST" })
 
     await sendCodeEmail(email, code);
     await settle();
-    return { expiresAt: expiresAt.toISOString() };
+    return { expiresAt: expiresAt.toISOString(), challenge };
   });
 
 export const verifyLoginCode = createServerFn({ method: "POST" })
-  .inputValidator((d) =>
-    z
-      .object({
-        email: z.string().email().max(200),
-        code: z.string().regex(/^\d{6}$/),
-      })
-      .parse(d),
-  )
+  .inputValidator((d) => z.object({
+    challenge: z.string().max(128).optional(),
+    code: z.string().regex(/^\d{6}$/),
+  }).parse(d))
   .handler(async ({ data }) => {
-    const email = data.email.trim().toLowerCase();
+    const { consumeLoginCode, GENERIC_CODE_ERROR } = await import("./login-challenge.server");
+    // Reject missing/malformed proof before loading privileged access or touching any row.
+    if (!data.challenge || !/^[a-f0-9]{64}$/.test(data.challenge)) throw new Error(GENERIC_CODE_ERROR);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const codes = untypedTable(supabaseAdmin);
-
-    const { data: users } = await supabaseAdmin.auth.admin.listUsers({ page: 1, perPage: 200 });
-    const user = users?.users?.find((u) => (u.email ?? "").toLowerCase() === email);
-    if (!user) throw new Error(GENERIC_CODE_ERROR);
-
-    const { data: rows } = await codes
-      .from("login_codes")
-      .select("id, code_hash, expires_at, attempts")
-      .eq("user_id", user.id)
-      .is("consumed_at", null)
-      .gt("expires_at", new Date().toISOString())
-      .order("created_at", { ascending: false })
-      .limit(1);
-
-    const row = rows?.[0];
-    if (!row) throw new Error(GENERIC_CODE_ERROR);
-    if ((row.attempts as number) >= MAX_ATTEMPTS) {
-      await codes.from("login_codes").update({ consumed_at: new Date().toISOString() }).eq("id", row.id);
-      throw new Error("Zu viele Fehlversuche. Bitte fordere einen neuen Code an.");
-    }
-
-    if (!sameHash(row.code_hash as string, hashCode(data.code, user.id))) {
-      const attempts = (row.attempts as number) + 1;
-      await codes
-        .from("login_codes")
-        .update(attempts >= MAX_ATTEMPTS ? { attempts, consumed_at: new Date().toISOString() } : { attempts })
-        .eq("id", row.id);
-      throw new Error(
-        attempts >= MAX_ATTEMPTS
-          ? "Zu viele Fehlversuche. Bitte fordere einen neuen Code an."
-          : `${GENERIC_CODE_ERROR} ${MAX_ATTEMPTS - attempts} Versuch(e) übrig.`,
-      );
-    }
-
-    await codes.from("login_codes").update({ consumed_at: new Date().toISOString() }).eq("id", row.id);
-
-    const { data: link, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-    });
+    const userId = await consumeLoginCode(supabaseAdmin, data.challenge, data.code);
+    const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(userId);
+    const email = userData?.user?.email;
+    if (userError || !email) throw new Error(GENERIC_CODE_ERROR);
+    const { data: link, error: linkError } = await supabaseAdmin.auth.admin.generateLink({ type: "magiclink", email });
     const tokenHash = link?.properties?.hashed_token;
     if (linkError || !tokenHash) throw new Error("Die Anmeldung konnte nicht abgeschlossen werden.");
     return { tokenHash };

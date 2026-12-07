@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.17"
+  }
   public: {
     Tables: {
       applications: {
@@ -23,6 +28,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           applied_at?: string | null
           contact?: string | null
@@ -79,6 +85,7 @@ export type Database = {
           utilities_source_year: number | null
           utilities_sqm: number | null
         }
+        ComputedFields: never
         Insert: {
           city: string
           created_at?: string
@@ -123,19 +130,20 @@ export type Database = {
         Row: {
           description: string | null
           fetched_at: string
-          raw: Json
+          raw: NonNullable<Json>
           refnr: string
         }
+        ComputedFields: never
         Insert: {
           description?: string | null
           fetched_at?: string
-          raw: Json
+          raw: NonNullable<Json>
           refnr: string
         }
         Update: {
           description?: string | null
           fetched_at?: string
-          raw?: Json
+          raw?: NonNullable<Json>
           refnr?: string
         }
         Relationships: [
@@ -160,6 +168,7 @@ export type Database = {
           german_required: boolean | null
           refnr: string
         }
+        ComputedFields: never
         Insert: {
           analysed_at?: string
           cefr_level?: string | null
@@ -204,6 +213,7 @@ export type Database = {
           seniority: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           analysed_at?: string
           bonus_skills?: string[]
@@ -245,6 +255,7 @@ export type Database = {
           status: string
           version: number
         }
+        ComputedFields: never
         Insert: {
           analysed_at?: string
           evidence?: string[]
@@ -297,7 +308,7 @@ export type Database = {
           parttime: boolean | null
           plz: string | null
           published_from: string | null
-          raw: Json
+          raw: NonNullable<Json>
           refnr: string
           region: string | null
           salary_from: number | null
@@ -305,6 +316,7 @@ export type Database = {
           salary_type: string | null
           title: string
         }
+        ComputedFields: never
         Insert: {
           alle_berufe?: string[]
           beruf?: string | null
@@ -330,7 +342,7 @@ export type Database = {
           parttime?: boolean | null
           plz?: string | null
           published_from?: string | null
-          raw: Json
+          raw: NonNullable<Json>
           refnr: string
           region?: string | null
           salary_from?: number | null
@@ -363,7 +375,7 @@ export type Database = {
           parttime?: boolean | null
           plz?: string | null
           published_from?: string | null
-          raw?: Json
+          raw?: NonNullable<Json>
           refnr?: string
           region?: string | null
           salary_from?: number | null
@@ -384,6 +396,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           challenge_hash?: string | null
@@ -422,6 +435,7 @@ export type Database = {
           salary_pct: number
           snapshot_date: string
         }
+        ComputedFields: never
         Insert: {
           active_jobs?: number
           analysed_jobs?: number
@@ -462,6 +476,7 @@ export type Database = {
           term: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           created_at?: string
@@ -480,7 +495,7 @@ export type Database = {
       }
       sync_runs: {
         Row: {
-          errors: Json
+          errors: NonNullable<Json>
           expired_count: number
           fetched: number
           finished_at: string | null
@@ -496,8 +511,9 @@ export type Database = {
           trigger: string
           updated_count: number
         }
+        ComputedFields: never
         Insert: {
-          errors?: Json
+          errors?: NonNullable<Json>
           expired_count?: number
           fetched?: number
           finished_at?: string | null
@@ -514,7 +530,7 @@ export type Database = {
           updated_count?: number
         }
         Update: {
-          errors?: Json
+          errors?: NonNullable<Json>
           expired_count?: number
           fetched?: number
           finished_at?: string | null
@@ -539,6 +555,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           city: string
           created_at?: string
@@ -559,6 +576,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -580,6 +598,7 @@ export type Database = {
           use_national_utilities: boolean
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           national_utilities_source?: string | null
           national_utilities_sqm?: number | null
@@ -605,6 +624,7 @@ export type Database = {
           city: string | null
           top_employer_pct: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       city_stats: {
@@ -622,6 +642,7 @@ export type Database = {
           salary_pct: number | null
           total_jobs: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       employer_stats: {
@@ -634,6 +655,7 @@ export type Database = {
           last_seen: string | null
           total_jobs: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -796,4 +818,3 @@ export const Constants = {
     },
   },
 } as const
-

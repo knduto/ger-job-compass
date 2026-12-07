@@ -1,4 +1,4 @@
-# Selected six security fixes — isolated draft
+# Selected six security fixes — accepted 2026-12-07
 
 ## Rules and checked surfaces
 
@@ -23,4 +23,6 @@ Migration `0014_secure_refresh_ownership_and_login_challenges.sql` applied only 
 
 Changed: sync.functions.ts, sync.server.ts, sync-access.server.ts, mfa.functions.ts, login-challenge.server.ts, routes/auth.tsx, generated database types, migration/rollback, tests/config, roadmap and architecture/migration documentation.
 
-John must confirm the intended administrator account before production assignment/acceptance. No automatic promotion; ordinary reading/sign-in unaffected. Main remains unchanged until explicit acceptance. Security status must not imply these fixes are live.
+John explicitly reviewed and accepted this draft. The platform confirmed the merge on 2026-12-07. The confirmed jknduto@gmail.com account was assigned its administrator role after acceptance; the role, refresh ownership column and atomic login function were read back from the main database. No other account was promoted.
+
+Post-merge regression rerun was attempted but could not execute: the suite deliberately requires the isolated local backend, unavailable in this main environment. The 15 passing draft checks and signed-in real-data refresh above remain the recorded execution evidence; this is not a new post-merge end-to-end verification. Actual emailed-code delivery remains unverified. Only the six selected findings are updated; OPEN-001 and all other findings remain outside this acceptance.

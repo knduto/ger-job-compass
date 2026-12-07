@@ -1,13 +1,13 @@
 # Reporting upgrade
 
-# Selected six security fixes (this isolated draft only)
+# Selected six security fixes (accepted 2026-12-07)
 
 - [x] Owner-scoped manual/city keywords and exact counts (366147595c3aeb0d, d61ea6749198c5cf)
 - [x] Administrator gate and run ownership on every manual/city mutation (99367a5fdb5240cb, 9cbeb41f7258f6d6, e3f6ce8b8da0c84e)
 - [x] Password-issued challenge and atomic code verification (e6c12b349b3a7680)
 - [x] Additive migration, rollback, documentation, regression tests and draft verification
-- [ ] John confirms intended production administrator before assignment/acceptance (no production role assigned)
-- [ ] Review and acceptance by John; daily cron OPEN-001 stays outside this scope
+- [x] John confirmed jknduto@gmail.com; administrator role assigned and read back after acceptance
+- [x] John reviewed and accepted the draft; daily cron OPEN-001 stays outside this scope
 
 - [x] Add evidence-based language processing and daily snapshots
 - [x] Build filterable reports with city, language, employer, lifecycle, and trend sections
